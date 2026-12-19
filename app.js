@@ -1,8 +1,8 @@
 (() => {
   const $=s=>document.querySelector(s), money=n=>new Intl.NumberFormat('fr-FR').format(Number(n||0))+' FCFA', today=()=>new Date().toISOString().slice(0,10), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const cfg=window.APP_CONFIG||{};let sb=null,user=null,workspaceId=null,currentPage='dashboard',cache={clients:[],missions:[],invoices:[],payments:[],expenses:[]},deferredPrompt=null;
-  const tables={clients:'clients',missions:'missions',invoices:'invoices',payments:'payments',expenses:'expenses'};
-  const labels={dashboard:'Tableau de bord',missions:'Missions',clients:'Clients',invoices:'Factures',payments:'Paiements',expenses:'Dépenses',calendar:'Calendrier des missions',reports:'Statistiques'};
+  const cfg=window.APP_CONFIG||{};let sb=null,user=null,workspaceId=null,currentPage='dashboard',cache={clients:[],missions:[],invoices:[],payments:[],expenses:[],partners:[],mission_partners:[],partner_payments:[]},deferredPrompt=null;
+  const tables={clients:'clients',missions:'missions',invoices:'invoices',payments:'payments',expenses:'expenses',partners:'interpreter_partners',mission_partners:'mission_partners',partner_payments:'partner_payments'};
+  const labels={dashboard:'Tableau de bord',missions:'Missions',clients:'Clients',invoices:'Factures',payments:'Paiements',expenses:'Dépenses',calendar:'Calendrier des missions',reports:'Statistiques',binomes:'Gestion des binômes'};
   function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2800)}
   function setSync(s){$('#syncState').textContent=s}
   function showAuth(){ $('#authScreen').classList.remove('hidden');$('#appScreen').classList.add('hidden') }
@@ -31,9 +31,140 @@
   function crudPage(type){const conf=configs[type],data=cache[type];let headers=[],rows=[];if(type==='clients'){headers=['Client','E-mail','Téléphone','Organisation','Actions'];rows=data.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.email||'—')}</td><td>${esc(x.phone||'—')}</td><td>${esc(x.organization||'—')}</td><td>${actionButtons(type,x.id)}</td></tr>`)}if(type==='missions'){headers=['Mission','Client','Période','Jours','Tarif / jour','Total','Statut','Actions'];rows=data.map(x=>`<tr><td>${esc(x.title)}</td><td>${esc(cache.clients.find(c=>c.id===x.client_id)?.name||'—')}</td><td>${esc(x.start_date)} au ${esc(x.end_date)}</td><td>${x.billable_days||'—'}</td><td>${money(x.daily_rate)}</td><td><b>${money(x.total_amount)}</b></td><td><span class="pill ${esc(x.status)}">${esc(x.status||'planned')}</span></td><td>${actionButtons(type,x.id)}</td></tr>`)}if(type==='invoices'){headers=['N° facture','Client','Émission','Échéance','Montant','Statut','Actions'];rows=data.map(x=>`<tr><td>${esc(x.invoice_number)}</td><td>${esc(cache.clients.find(c=>c.id===x.client_id)?.name||'—')}</td><td>${esc(x.issue_date)}</td><td>${esc(x.due_date||'—')}</td><td>${money(x.amount)}</td><td><span class="pill ${esc(x.status)}">${esc(x.status)}</span></td><td>${actionButtons(type,x.id)}</td></tr>`)}if(type==='payments'){headers=['Date','Client','Facture','Mode','Référence','Montant','Actions'];rows=data.map(x=>`<tr><td>${esc(x.payment_date)}</td><td>${esc(cache.clients.find(c=>c.id===x.client_id)?.name||'—')}</td><td>${esc(cache.invoices.find(i=>i.id===x.invoice_id)?.invoice_number||'—')}</td><td>${esc(x.method||'—')}</td><td>${esc(x.reference||'—')}</td><td>${money(x.amount)}</td><td>${actionButtons(type,x.id)}</td></tr>`)}if(type==='expenses'){headers=['Date','Libellé','Catégorie','Montant','Notes','Actions'];rows=data.map(x=>`<tr><td>${esc(x.expense_date)}</td><td>${esc(x.label)}</td><td>${esc(x.category||'—')}</td><td>${money(x.amount)}</td><td>${esc(x.notes||'—')}</td><td>${actionButtons(type,x.id)}</td></tr>`)}return `<div class="page-head"><h3>${data.length} enregistrement(s)</h3><button class="primary" data-add="${type}">＋ ${conf.title}</button></div>${table(headers,rows)}`}
   function calendar(){const now=new Date(),year=now.getFullYear(),month=now.getMonth(),first=new Date(year,month,1),offset=(first.getDay()+6)%7,days=new Date(year,month+1,0).getDate(),names=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];let cells=names.map(n=>`<div class="calendar-day" style="min-height:auto;background:#edf3f6"><b>${n}</b></div>`).join('');for(let i=0;i<offset;i++)cells+='<div></div>';for(let d=1;d<=days;d++){const date=`${year}-${String(month+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`,events=cache.missions.filter(m=>m.start_date<=date&&m.end_date>=date);cells+=`<div class="calendar-day ${date===today()?'today':''}"><b>${d}</b>${events.map(m=>`<div class="calendar-event" title="${esc(m.title)}">${esc(m.title)}</div>`).join('')}</div>`}return `<div class="panel"><h3>${now.toLocaleDateString('fr-FR',{month:'long',year:'numeric'})}</h3><div class="calendar-grid">${cells}</div></div>`}
   function reports(){const rev=cache.payments.reduce((s,x)=>s+Number(x.amount||0),0),exp=cache.expenses.reduce((s,x)=>s+Number(x.amount||0),0),max=Math.max(rev,exp,1);return `<div class="stats-grid">${stat('Recettes encaissées',money(rev),'Total des paiements')}${stat('Dépenses',money(exp),'Total des dépenses')}${stat('Résultat net',money(rev-exp),'Recettes moins dépenses')}${stat('Jours facturés',cache.missions.reduce((s,x)=>s+Number(x.billable_days||0),0),'Toutes les missions')}</div><div class="panel"><h3>Comparatif financier</h3>${[['Recettes',rev],['Dépenses',exp]].map(([l,v])=>`<div class="bar-row"><span>${l}</span><div class="bar-track"><div class="bar-fill" style="width:${v/max*100}%"></div></div><b>${money(v)}</b></div>`).join('')}</div><div class="panel"><h3>Activité</h3><p>${cache.missions.length} missions, ${cache.clients.length} clients, ${cache.invoices.length} factures et ${cache.payments.length} paiements enregistrés.</p></div>`}
-  function render(){if(!workspaceId)return;let html=currentPage==='dashboard'?dashboard():['clients','missions','invoices','payments','expenses'].includes(currentPage)?crudPage(currentPage):currentPage==='calendar'?calendar():reports();$('#pageContent').innerHTML=html;$('#pageContent').querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>openModal(b.dataset.add));$('#pageContent').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openModal(b.dataset.edit,b.dataset.id));$('#pageContent').querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>removeRecord(b.dataset.delete,b.dataset.id))}
+  function render(){if(!workspaceId)return;let html=currentPage==='dashboard'?dashboard():['clients','missions','invoices','payments','expenses'].includes(currentPage)?crudPage(currentPage):currentPage==='calendar'?calendar():currentPage==='binomes'?binomesPage():reports();$('#pageContent').innerHTML=html;if(currentPage==='binomes')wireBinomes();$('#pageContent').querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>openModal(b.dataset.add));$('#pageContent').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openModal(b.dataset.edit,b.dataset.id));$('#pageContent').querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>removeRecord(b.dataset.delete,b.dataset.id))}
 
-  const searchTypes={clients:'Client',missions:'Mission / événement',invoices:'Facture',payments:'Paiement',expenses:'Dépense'};
+
+  // Module Binômes — V1
+  const fmtDate = d => d ? new Date(d+'T00:00:00Z').toLocaleDateString('fr-FR',{timeZone:'UTC'}) : '—';
+  const calcDays = (a,b) => {
+    if(!a||!b) return 0;
+    const x=Date.parse(a+'T00:00:00Z'), y=Date.parse(b+'T00:00:00Z');
+    return Number.isFinite(x)&&Number.isFinite(y)&&y>=x ? Math.floor((y-x)/86400000)+1 : 0;
+  };
+  const partnerName = id => cache.partners.find(x=>x.id===id)?.name||'—';
+  const missionName = id => cache.missions.find(x=>x.id===id)?.title||'—';
+  const assignedPaid = id => cache.partner_payments.filter(p=>p.mission_partner_id===id).reduce((s,p)=>s+Number(p.amount||0),0);
+  const assignmentAmounts = a => {
+    const fee=Number(a.fee_total||0), com=Number(a.commission_amount||0), ret=Number(a.retrocession_amount||0), paid=assignedPaid(a.id);
+    return {fee,com,ret,paid,balance:fee+com+ret-paid};
+  };
+  function binomesPage(){
+    const due=cache.mission_partners.reduce((s,a)=>s+assignmentAmounts(a).balance,0);
+    const days=cache.mission_partners.reduce((s,a)=>s+Number(a.calendar_days||0),0);
+    const rows=cache.mission_partners.map(a=>{
+      const v=assignmentAmounts(a);
+      return `<tr><td><b>${esc(partnerName(a.partner_id))}</b></td><td>${esc(missionName(a.mission_id))}</td><td>${fmtDate(a.start_date)} → ${fmtDate(a.end_date)}</td><td><b>${Number(a.calendar_days||0)} j</b></td><td>${money(a.daily_rate)}</td><td>${money(v.fee)}</td><td>${money(v.com)}</td><td>${money(v.ret)}</td><td>${money(v.paid)}</td><td><b>${money(v.balance)}</b></td><td><div class="actions"><button class="secondary" data-partner-edit-assignment="${a.id}">Modifier</button><button class="secondary" data-partner-pay="${a.id}">Payer</button><button class="danger" data-partner-delete-assignment="${a.id}">Supprimer</button></div></td></tr>`;
+    }).join('');
+    const people=cache.partners.map(p=>`<tr><td><b>${esc(p.name)}</b></td><td>${esc(p.phone||'—')}</td><td>${esc(p.email||'—')}</td><td>${esc(p.languages||'—')}</td><td>${esc(p.specialties||'—')}</td><td><button class="secondary" data-partner-statement="${p.id}">Relevé</button> <button class="secondary" data-partner-edit="${p.id}">Modifier</button> <button class="danger" data-partner-delete="${p.id}">Supprimer</button></td></tr>`).join('');
+    const payments=cache.partner_payments.slice().sort((a,b)=>String(b.payment_date).localeCompare(String(a.payment_date))).map(p=>`<tr><td>${fmtDate(p.payment_date)}</td><td>${esc(partnerName(p.partner_id))}</td><td>${esc(missionName(p.mission_id))}</td><td>${money(p.amount)}</td><td>${esc(p.method||'—')}</td><td>${esc(p.reference||'—')}</td><td><button class="danger" data-partner-delete-payment="${p.id}">Supprimer</button></td></tr>`).join('');
+    return `<div class="stats-grid">${stat('Binômes enregistrés',cache.partners.length,'Répertoire des collaborateurs')}${stat('Affectations',cache.mission_partners.length,'Collaborations enregistrées')}${stat('Jours calendaires',days,'Somme des jours affectés')}${stat('Solde net à régler',money(due),'Honoraires + commissions + rétrocessions − paiements')}</div>
+      <div class="page-head"><h3>Répertoire des binômes</h3><button class="primary" id="addPartner">＋ Ajouter un binôme</button></div>
+      ${table(['Nom','Téléphone','E-mail','Langues','Spécialités','Actions'],people)}
+      <div class="page-head"><h3>Affectations aux missions</h3><button class="primary" id="addPartnerAssignment">＋ Affecter un binôme</button></div>
+      <div class="notice">Les jours sont calculés en jours calendaires, dates de début et de fin incluses. Une correction manuelle reste possible pour chaque affectation.</div>
+      ${table(['Binôme','Mission','Période','Jours','Tarif / jour','Honoraires','Commission','Rétrocession','Payé','Solde','Actions'],rows)}
+      <div class="page-head"><h3>Historique des règlements</h3></div>
+      ${table(['Date','Binôme','Mission','Montant','Mode','Référence','Action'],payments)}`;
+  }
+  function openPartnerModal(id){
+    const old=id?cache.partners.find(x=>x.id===id)||{}:{};
+    $('#modalRoot').innerHTML=`<div class="modal-backdrop"><div class="modal"><div class="modal-head"><h3>${id?'Modifier':'Ajouter'} un binôme</h3><button class="close" type="button" data-close>✕</button></div><form id="partnerForm"><div class="form-grid">
+      <label class="field">Nom et prénoms<input name="name" required value="${esc(old.name||'')}"></label>
+      <label class="field">Téléphone<input name="phone" value="${esc(old.phone||'')}"></label>
+      <label class="field">Adresse e-mail<input name="email" type="email" value="${esc(old.email||'')}"></label>
+      <label class="field">Langues de travail<input name="languages" placeholder="Français, anglais…" value="${esc(old.languages||'')}"></label>
+      <label class="field full-field">Spécialités<input name="specialties" placeholder="Simultanée, consécutive…" value="${esc(old.specialties||'')}"></label>
+      <label class="field full-field">Notes<textarea name="notes">${esc(old.notes||'')}</textarea></label>
+      </div><div class="modal-actions"><button class="secondary" type="button" data-close>Annuler</button><button class="primary" type="submit">Enregistrer</button></div></form></div></div>`;
+    bindModalClose();$('#partnerForm').onsubmit=async e=>{e.preventDefault();const payload=Object.fromEntries(new FormData(e.target));payload.workspace_id=workspaceId;const q=id?sb.from('interpreter_partners').update(payload).eq('id',id).eq('workspace_id',workspaceId):sb.from('interpreter_partners').insert(payload);const {error}=await q;if(error){toast('Enregistrement impossible : '+error.message);return}$('#modalRoot').innerHTML='';toast('Fiche binôme enregistrée.');await refreshAll()};
+  }
+  function openAssignmentModal(id){
+    const old=id?cache.mission_partners.find(x=>x.id===id)||{}:{};
+    const partnerOpts=cache.partners.map(p=>`<option value="${p.id}" ${old.partner_id===p.id?'selected':''}>${esc(p.name)}</option>`).join('');
+    const missionOpts=cache.missions.map(m=>`<option value="${m.id}" ${old.mission_id===m.id?'selected':''}>${esc(m.title)} (${fmtDate(m.start_date)})</option>`).join('');
+    $('#modalRoot').innerHTML=`<div class="modal-backdrop"><div class="modal"><div class="modal-head"><h3>${id?'Modifier':'Nouvelle'} affectation</h3><button class="close" type="button" data-close>✕</button></div><form id="assignmentForm"><div class="form-grid">
+      <label class="field">Binôme<select name="partner_id" required><option value="">— Choisir —</option>${partnerOpts}</select></label>
+      <label class="field">Mission<select name="mission_id" required><option value="">— Choisir —</option>${missionOpts}</select></label>
+      <label class="field">Date de début<input name="start_date" type="date" required value="${esc(old.start_date||'')}"></label>
+      <label class="field">Date de fin<input name="end_date" type="date" required value="${esc(old.end_date||'')}"></label>
+      <label class="field">Tarif journalier (FCFA)<input name="daily_rate" type="number" min="0" step="1" required value="${esc(old.daily_rate??0)}"></label>
+      <label class="field">Correction jours calendaires (facultatif)<input name="manual_days" type="number" min="0" step="1" placeholder="Laisser vide pour calcul automatique" value="${old.manual_days?esc(old.calendar_days):''}"></label>
+      <label class="field">Commission<select name="commission_mode"><option value="none" ${!old.commission_mode||old.commission_mode==='none'?'selected':''}>Aucune</option><option value="percent" ${old.commission_mode==='percent'?'selected':''}>Pourcentage des honoraires</option><option value="fixed" ${old.commission_mode==='fixed'?'selected':''}>Montant fixe</option></select></label>
+      <label class="field">Valeur commission<input name="commission_value" type="number" min="0" step="0.01" value="${esc(old.commission_value??0)}"></label>
+      <label class="field">Rétrocession<select name="retrocession_mode"><option value="none" ${!old.retrocession_mode||old.retrocession_mode==='none'?'selected':''}>Aucune</option><option value="percent" ${old.retrocession_mode==='percent'?'selected':''}>Pourcentage des honoraires</option><option value="fixed" ${old.retrocession_mode==='fixed'?'selected':''}>Montant fixe</option></select></label>
+      <label class="field">Valeur rétrocession<input name="retrocession_value" type="number" min="0" step="0.01" value="${esc(old.retrocession_value??0)}"></label>
+      <label class="field full-field">Observations<textarea name="notes">${esc(old.notes||'')}</textarea></label>
+      </div><p class="notice">Le nombre de jours est calculé automatiquement en jours calendaires, du début à la fin inclus. Vous pouvez saisir une correction si nécessaire.</p>
+      <div class="modal-actions"><button class="secondary" type="button" data-close>Annuler</button><button class="primary" type="submit">Enregistrer l'affectation</button></div></form></div></div>`;
+    bindModalClose();
+    $('#assignmentForm [name="mission_id"]').addEventListener('change',e=>{
+      const m=cache.missions.find(x=>x.id===e.target.value);if(!m)return;
+      const start=$('#assignmentForm [name="start_date"]'),end=$('#assignmentForm [name="end_date"]');
+      if(!start.value)start.value=m.start_date||'';if(!end.value)end.value=m.end_date||'';
+    });
+    $('#assignmentForm').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target),p=Object.fromEntries(fd);const computed=calcDays(p.start_date,p.end_date);if(!computed){toast('Vérifiez les dates de début et de fin.');return}
+      const days=p.manual_days===''?computed:Number(p.manual_days);if(!Number.isInteger(days)||days<0){toast('Le nombre de jours corrigé est invalide.');return}
+      const fee=days*Number(p.daily_rate||0),cv=Number(p.commission_value||0),rv=Number(p.retrocession_value||0);
+      const commission=p.commission_mode==='percent'?fee*cv/100:p.commission_mode==='fixed'?cv:0;
+      const retro=p.retrocession_mode==='percent'?fee*rv/100:p.retrocession_mode==='fixed'?rv:0;
+      const payload={workspace_id:workspaceId,partner_id:p.partner_id,mission_id:p.mission_id,start_date:p.start_date,end_date:p.end_date,calendar_days:days,manual_days:p.manual_days!=='',daily_rate:Number(p.daily_rate||0),fee_total:fee,commission_mode:p.commission_mode,commission_value:cv,commission_amount:commission,retrocession_mode:p.retrocession_mode,retrocession_value:rv,retrocession_amount:retro,notes:p.notes||null};
+      const q=id?sb.from('mission_partners').update(payload).eq('id',id).eq('workspace_id',workspaceId):sb.from('mission_partners').insert(payload);const {error}=await q;if(error){toast('Affectation impossible : '+error.message);return}$('#modalRoot').innerHTML='';toast('Affectation enregistrée.');await refreshAll();
+    };
+  }
+  function openPartnerPaymentModal(assignmentId){
+    const a=cache.mission_partners.find(x=>x.id===assignmentId);if(!a)return;
+    $('#modalRoot').innerHTML=`<div class="modal-backdrop"><div class="modal"><div class="modal-head"><h3>Enregistrer un règlement</h3><button class="close" type="button" data-close>✕</button></div><form id="partnerPaymentForm"><div class="form-grid">
+      <label class="field">Binôme<input value="${esc(partnerName(a.partner_id))}" disabled></label>
+      <label class="field">Mission<input value="${esc(missionName(a.mission_id))}" disabled></label>
+      <label class="field">Date du paiement<input name="payment_date" type="date" required value="${today()}"></label>
+      <label class="field">Montant versé (FCFA)<input name="amount" type="number" min="1" step="1" required></label>
+      <label class="field">Mode de paiement<input name="method" placeholder="Wave, Orange Money, virement…"></label>
+      <label class="field">Référence<input name="reference"></label>
+      <label class="field full-field">Notes<textarea name="notes"></textarea></label>
+      </div><div class="modal-actions"><button class="secondary" type="button" data-close>Annuler</button><button class="primary" type="submit">Enregistrer le paiement</button></div></form></div></div>`;
+    bindModalClose();$('#partnerPaymentForm').onsubmit=async e=>{e.preventDefault();const p=Object.fromEntries(new FormData(e.target));const amount=Number(p.amount);if(!(amount>0)){toast('Le montant doit être supérieur à zéro.');return}const payload={workspace_id:workspaceId,mission_partner_id:a.id,partner_id:a.partner_id,mission_id:a.mission_id,payment_date:p.payment_date,amount,method:p.method||null,reference:p.reference||null,notes:p.notes||null};const {error}=await sb.from('partner_payments').insert(payload);if(error){toast('Paiement impossible : '+error.message);return}$('#modalRoot').innerHTML='';toast('Règlement enregistré.');await refreshAll()};
+  }
+
+  function partnerStatement(partnerId){
+    const p=cache.partners.find(x=>x.id===partnerId);if(!p)return;
+    const assignments=cache.mission_partners.filter(a=>a.partner_id===partnerId);
+    const totals=assignments.reduce((t,a)=>{const v=assignmentAmounts(a);t.days+=Number(a.calendar_days||0);t.fee+=v.fee;t.com+=v.com;t.ret+=v.ret;t.paid+=v.paid;t.balance+=v.balance;return t},{days:0,fee:0,com:0,ret:0,paid:0,balance:0});
+    const rows=assignments.map(a=>{const v=assignmentAmounts(a);return `<tr><td>${esc(missionName(a.mission_id))}</td><td>${fmtDate(a.start_date)} – ${fmtDate(a.end_date)}</td><td>${a.calendar_days||0}</td><td>${money(v.fee)}</td><td>${money(v.com)}</td><td>${money(v.ret)}</td><td>${money(v.paid)}</td><td>${money(v.balance)}</td></tr>`}).join('');
+    const pays=cache.partner_payments.filter(x=>x.partner_id===partnerId).sort((a,b)=>String(b.payment_date).localeCompare(String(a.payment_date)));
+    $('#modalRoot').innerHTML=`<div class="modal-backdrop"><div class="modal search-detail-modal"><div class="modal-head"><div><p class="eyebrow">RELEVÉ INDIVIDUEL</p><h3>${esc(p.name)}</h3></div><button class="close" type="button" data-close>✕</button></div>
+      <div class="stats-grid">${stat('Jours calendaires',totals.days,'Missions affectées')}${stat('Honoraires',money(totals.fee),'Base journalière')}${stat('Commissions + rétrocessions',money(totals.com+totals.ret),'Montants convenus')}${stat('Solde net',money(totals.balance),'Après règlements')}</div>
+      <h4>Missions et rémunérations</h4>${table(['Mission','Période','Jours','Honoraires','Commission','Rétrocession','Payé','Solde'],rows)}
+      <h4 style="margin-top:18px">Paiements enregistrés</h4>${table(['Date','Mission','Montant','Mode','Référence'],pays.map(x=>`<tr><td>${fmtDate(x.payment_date)}</td><td>${esc(missionName(x.mission_id))}</td><td>${money(x.amount)}</td><td>${esc(x.method||'—')}</td><td>${esc(x.reference||'—')}</td></tr>`).join(''))}
+      <div class="modal-actions"><button class="secondary" type="button" id="statementCsv">Exporter Excel (CSV)</button><button class="secondary" type="button" id="statementPrint">Imprimer / PDF</button><button class="primary" type="button" data-close>Fermer</button></div></div></div>`;
+    bindModalClose();
+    $('#statementCsv').onclick=()=>{
+      const head=['Mission','Début','Fin','Jours calendaires','Tarif journalier FCFA','Honoraires FCFA','Commission FCFA','Rétrocession FCFA','Paiements FCFA','Solde FCFA'];
+      const data=assignments.map(a=>{const v=assignmentAmounts(a);return [missionName(a.mission_id),a.start_date,a.end_date,a.calendar_days,a.daily_rate,v.fee,v.com,v.ret,v.paid,v.balance]});
+      const csv=[head,...data].map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');
+      const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='releve-binome-'+p.name.trim().replace(/[^a-z0-9]+/gi,'-').toLowerCase()+'.csv';a.click();URL.revokeObjectURL(url);
+    };
+    $('#statementPrint').onclick=()=>{
+      const w=window.open('','_blank');if(!w){toast('Autorisez les fenêtres contextuelles pour imprimer le relevé.');return}
+      w.document.write(`<!doctype html><html lang="fr"><meta charset="utf-8"><title>Relevé - ${esc(p.name)}</title><style>body{font:14px Arial;padding:28px;color:#223}h1{color:#087b36}table{width:100%;border-collapse:collapse;margin-top:15px}th,td{border:1px solid #ddd;padding:8px;text-align:left;font-size:11px}th{background:#f2f6f2}.tot{margin:18px 0;font-weight:bold}</style><h1>INTERPRETER DASHBOARD PRO</h1><h2>Relevé individuel — ${esc(p.name)}</h2><p>Téléphone : ${esc(p.phone||'—')} | E-mail : ${esc(p.email||'—')}</p><p class="tot">Jours : ${totals.days} | Honoraires : ${money(totals.fee)} | Commissions : ${money(totals.com)} | Rétrocessions : ${money(totals.ret)} | Payé : ${money(totals.paid)} | Solde : ${money(totals.balance)}</p><table><thead><tr><th>Mission</th><th>Période</th><th>Jours</th><th>Honoraires</th><th>Commission</th><th>Rétrocession</th><th>Payé</th><th>Solde</th></tr></thead><tbody>${rows}</tbody></table></html>`);
+      w.document.close();w.focus();w.print();
+    };
+  }
+
+  function bindModalClose(){$('#modalRoot').querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$('#modalRoot').innerHTML='');$('#modalRoot').querySelector('.modal-backdrop').onclick=e=>{if(e.target.classList.contains('modal-backdrop'))$('#modalRoot').innerHTML=''}}
+  async function deletePartnerRow(table,id){if(!confirm('Confirmer la suppression ?'))return;const {error}=await sb.from(table).delete().eq('id',id).eq('workspace_id',workspaceId);if(error){toast('Suppression impossible : '+error.message);return}toast('Enregistrement supprimé.');await refreshAll()}
+  function wireBinomes(){
+    $('#addPartner')?.addEventListener('click',()=>openPartnerModal());
+    $('#addPartnerAssignment')?.addEventListener('click',()=>{if(!cache.partners.length||!cache.missions.length){toast('Créez d’abord un binôme et une mission.');return}openAssignmentModal()});
+    $('#pageContent').querySelectorAll('[data-partner-statement]').forEach(b=>b.onclick=()=>partnerStatement(b.dataset.partnerStatement));
+    $('#pageContent').querySelectorAll('[data-partner-edit]').forEach(b=>b.onclick=()=>openPartnerModal(b.dataset.partnerEdit));
+    $('#pageContent').querySelectorAll('[data-partner-delete]').forEach(b=>b.onclick=()=>deletePartnerRow('interpreter_partners',b.dataset.partnerDelete));
+    $('#pageContent').querySelectorAll('[data-partner-edit-assignment]').forEach(b=>b.onclick=()=>openAssignmentModal(b.dataset.partnerEditAssignment));
+    $('#pageContent').querySelectorAll('[data-partner-delete-assignment]').forEach(b=>b.onclick=()=>deletePartnerRow('mission_partners',b.dataset.partnerDeleteAssignment));
+    $('#pageContent').querySelectorAll('[data-partner-pay]').forEach(b=>b.onclick=()=>openPartnerPaymentModal(b.dataset.partnerPay));
+    $('#pageContent').querySelectorAll('[data-partner-delete-payment]').forEach(b=>b.onclick=()=>deletePartnerRow('partner_payments',b.dataset.partnerDeletePayment));
+  }
+
+  const searchTypes={clients:'Client',missions:'Mission / événement',invoices:'Facture',payments:'Paiement',expenses:'Dépense',partners:'Binôme'};
   function norm(v){return String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()}
   function clientName(id){return cache.clients.find(c=>c.id===id)?.name||''}
   function searchRecords(query){
@@ -80,6 +211,9 @@
     }else if(type==='payments'){
       const c=cache.clients.find(x=>x.id===r.client_id);if(c)linked.push(['Client',[c.name]]);
       const inv=cache.invoices.find(x=>x.id===r.invoice_id);if(inv)linked.push(['Facture',[inv.invoice_number]]);
+    }else if(type==='partners'){
+      const assignments=cache.mission_partners.filter(x=>x.partner_id===id);
+      linked.push(['Missions associées',assignments.map(x=>`${cache.missions.find(m=>m.id===x.mission_id)?.title||'Mission'} — ${x.calendar_days||0} jours`)]);
     }
     const skip=new Set(['id','workspace_id','created_at','updated_at']);
     const fields=Object.entries(r).filter(([k,v])=>!skip.has(k)&&v!==null&&v!==''&&typeof v!=='object');

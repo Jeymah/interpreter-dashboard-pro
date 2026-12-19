@@ -56,3 +56,24 @@ MISE A JOUR — VERSION MOBILE ET RECHERCHE GLOBALE
 
 IMPORTANT AVANT PUBLICATION
 Vérifier que l'URL Supabase et la clé publishable de config.js correspondent bien au projet Supabase que vous souhaitez utiliser. Ne pas remplacer ces valeurs sans confirmation.
+
+
+NOUVEAU MODULE — BINÔMES (V1)
+- Répertoire des collaborateurs : identité, téléphone, e-mail, langues, spécialités et notes.
+- Affectation d'un ou plusieurs binômes à chaque mission.
+- Dates de début et de fin propres à chaque binôme.
+- Calcul des jours calendaires, dates incluses, avec correction manuelle facultative.
+- Honoraires calculés sur une base journalière en FCFA.
+- Commission et rétrocession par pourcentage ou montant fixe.
+- Enregistrement des paiements et calcul du solde net par affectation.
+- Historique des règlements dans le module Binômes.
+
+INSTALLATION DE LA MISE À JOUR BINÔMES
+1. Dans Supabase > SQL Editor > New query, exécuter une seule fois migration_binomes.sql.
+2. Dans Supabase > Database > Publications, ajouter interpreter_partners, mission_partners et partner_payments à supabase_realtime si vous souhaitez leur synchronisation instantanée.
+3. Publier tous les fichiers de ce dossier dans le dépôt GitHub existant (remplacer les fichiers portant le même nom et ajouter migration_binomes.sql).
+4. Déclencher le redéploiement du Static Site sur Render.
+5. Se connecter à l'application et ouvrir le menu « Binômes ».
+
+Cette migration est additive : elle ne supprime ni ne remplace les tables existantes.
+Le relevé individuel est exportable en CSV compatible Excel et imprimable/enregistrable en PDF depuis le navigateur. La gestion des coordonnées Mobile Money/bancaires reste prévue pour une prochaine version.
