@@ -248,22 +248,24 @@
   async function init(){if(!cfg.SUPABASE_URL||!cfg.SUPABASE_ANON_KEY||cfg.SUPABASE_URL.includes('VOTRE-NOUVEAU-PROJET')||cfg.SUPABASE_ANON_KEY.includes('VOTRE_CLE')||!window.supabase){$('#authMessage').textContent='Configuration non terminée : ajoutez l’URL et la clé publishable de votre nouveau projet Supabase dans config.js.';return}sb=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY);$('#loginForm').addEventListener('submit',login);$('#logoutBtn').onclick=async()=>{await sb.auth.signOut();user=null;workspaceId=null;showAuth()};$('#globalSearch').addEventListener('input',e=>showSearchResults(e.target.value));
     $('#clearSearch').addEventListener('click',()=>{$('#globalSearch').value='';showSearchResults('');$('#globalSearch').focus()});
     document.addEventListener('click',e=>{if(!e.target.closest('#globalSearchWrap'))$('#searchResults')?.classList.add('hidden')});
-    // Navigation unique et centralisée : fonctionne depuis la barre latérale,
-    // la barre inférieure Android et le panneau « Plus ».
-    document.addEventListener('click',e=>{
-      const button=e.target.closest('[data-page]');
-      if(!button)return;
-      e.preventDefault();
-      if(button.id==='mobileMoreBtn'){
-        const panel=$('#mobileMoreBackdrop');
-        panel.classList.toggle('hidden');
-        button.setAttribute('aria-expanded',String(!panel.classList.contains('hidden')));
-        return;
-      }
-      const page=button.dataset.page;
-      if(!page||!labels[page])return;
-      currentPage=page;
+    // Navigation explicite : chaque bouton de rubrique reçoit son propre
+    // gestionnaire. Cela évite qu'un clic tactile soit perdu par délégation.
+    const goToPage = page => {
+      if (!page || !Object.prototype.hasOwnProperty.call(labels, page)) return;
+      currentPage = page;
       nav();
+    };
+    document.querySelectorAll('#mainNav [data-page], #mobileBottomNav [data-page], .mobile-more-link[data-page]').forEach(button => {
+      button.addEventListener('click', e => {
+        e.preventDefault();
+        goToPage(button.dataset.page);
+      });
+    });
+    $('#mobileMoreBtn').addEventListener('click', e => {
+      e.preventDefault();
+      const panel = $('#mobileMoreBackdrop');
+      panel.classList.toggle('hidden');
+      $('#mobileMoreBtn').setAttribute('aria-expanded', String(!panel.classList.contains('hidden')));
     });
     $('#mobileMoreBackdrop').addEventListener('click',e=>{
       if(e.target.id==='mobileMoreBackdrop'||e.target.closest('#mobileMoreClose')){
