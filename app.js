@@ -17,7 +17,14 @@
   async function refreshAll(){setSync('● Synchronisation…');for(const key of Object.keys(tables)){const {data,error}=await sb.from(tables[key]).select('*').eq('workspace_id',workspaceId).order(key==='missions'?'start_date':'created_at',{ascending:false}).limit(500);if(error)throw error;cache[key]=data||[]}setSync('● Synchronisé');render()}
   function subscribe(){Object.values(tables).forEach(table=>sb.channel('rt-'+table).on('postgres_changes',{event:'*',schema:'public',table,filter:'workspace_id=eq.'+workspaceId},()=>refreshAll().catch(console.error)).subscribe())}
   async function login(e){e.preventDefault();$('#authMessage').textContent='Connexion…';const email=$('#email').value.trim(),password=$('#password').value;const {data,error}=await sb.auth.signInWithPassword({email,password});if(error){$('#authMessage').textContent=error.message;return}user=data.user;try{await loadWorkspace();showApp();await refreshAll();subscribe()}catch(err){$('#authMessage').textContent='Erreur de configuration de l’espace : '+err.message;await sb.auth.signOut()}}
-  function nav(){document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.page===currentPage));$('#pageTitle').textContent=labels[currentPage];render()}
+  function nav(){
+    document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.page===currentPage));
+    document.querySelectorAll('.mobile-nav-item[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===currentPage));
+    const more=['payments','expenses','calendar','binomes','reports'].includes(currentPage);
+    $('#mobileMoreBtn')?.classList.toggle('active',more);
+    $('#pageTitle').textContent=labels[currentPage];render();
+    $('#mobileMoreBackdrop')?.classList.add('hidden');$('#mobileMoreBtn')?.setAttribute('aria-expanded','false');
+  }
   function stat(label,value,note){return `<div class="stat-card"><div class="label">${label}</div><strong>${value}</strong><small>${note||''}</small></div>`}
   function table(headers,rows){return `<div class="table-wrap"><table><thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows||'<tr><td colspan="8" class="empty">Aucun enregistrement pour le moment.</td></tr>'}</tbody></table></div>`}
   function actionButtons(type,id){return `<div class="actions"><button class="secondary" data-edit="${type}" data-id="${id}">Modifier</button><button class="danger" data-delete="${type}" data-id="${id}">Supprimer</button></div>`}
@@ -227,6 +234,17 @@
   async function init(){if(!cfg.SUPABASE_URL||!cfg.SUPABASE_ANON_KEY||cfg.SUPABASE_URL.includes('VOTRE-NOUVEAU-PROJET')||cfg.SUPABASE_ANON_KEY.includes('VOTRE_CLE')||!window.supabase){$('#authMessage').textContent='Configuration non terminée : ajoutez l’URL et la clé publishable de votre nouveau projet Supabase dans config.js.';return}sb=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY);$('#loginForm').addEventListener('submit',login);$('#logoutBtn').onclick=async()=>{await sb.auth.signOut();user=null;workspaceId=null;showAuth()};$('#globalSearch').addEventListener('input',e=>showSearchResults(e.target.value));
     $('#clearSearch').addEventListener('click',()=>{$('#globalSearch').value='';showSearchResults('');$('#globalSearch').focus()});
     document.addEventListener('click',e=>{if(!e.target.closest('#globalSearchWrap'))$('#searchResults')?.classList.add('hidden')});
-    $('#mainNav').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(!b)return;currentPage=b.dataset.page;nav()});const {data}=await sb.auth.getSession();if(data.session){user=data.session.user;try{await loadWorkspace();showApp();await refreshAll();subscribe()}catch(e){console.error(e);$('#authMessage').textContent='Impossible de charger votre espace : '+e.message;await sb.auth.signOut()}}if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(console.warn)}
+    const navigate=e=>{const b=e.target.closest('[data-page]');if(!b)return;currentPage=b.dataset.page;nav()};
+    $('#mainNav').addEventListener('click',navigate);
+    $('#mobileBottomNav').addEventListener('click',e=>{
+      if(e.target.closest('#mobileMoreBtn')){$('#mobileMoreBackdrop').classList.toggle('hidden');$('#mobileMoreBtn').setAttribute('aria-expanded',String(!$('#mobileMoreBackdrop').classList.contains('hidden')));return}
+      navigate(e);
+    });
+    $('#mobileMoreBackdrop').addEventListener('click',e=>{
+      if(e.target.id==='mobileMoreBackdrop'||e.target.closest('#mobileMoreClose')){$('#mobileMoreBackdrop').classList.add('hidden');$('#mobileMoreBtn').setAttribute('aria-expanded','false');return}
+      if(e.target.closest('[data-page]'))navigate(e);
+    });
+    $('#mobileLogoutBtn').addEventListener('click',()=>$('#logoutBtn').click());
+    const {data}=await sb.auth.getSession();if(data.session){user=data.session.user;try{await loadWorkspace();showApp();await refreshAll();subscribe()}catch(e){console.error(e);$('#authMessage').textContent='Impossible de charger votre espace : '+e.message;await sb.auth.signOut()}}if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(console.warn)}
   window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;$('#installBtn').classList.remove('hidden')});$('#installBtn').onclick=async()=>{if(!deferredPrompt)return;deferredPrompt.prompt();await deferredPrompt.userChoice;deferredPrompt=null;$('#installBtn').classList.add('hidden')};init();
 })();

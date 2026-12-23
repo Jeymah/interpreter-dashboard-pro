@@ -44,6 +44,24 @@
       <section id="pageContent" class="content"></section>
       <footer>INTERPRETER DASHBOARD PRO <span>•</span> Français ↔ Anglais <span>•</span> FCFA</footer>
     </main>
+    <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Navigation principale">
+      <button class="mobile-nav-item active" data-page="dashboard" type="button"><span class="mobile-nav-icon">⌂</span><span>Accueil</span></button>
+      <button class="mobile-nav-item" data-page="missions" type="button"><span class="mobile-nav-icon">▣</span><span>Missions</span></button>
+      <button class="mobile-nav-item" data-page="clients" type="button"><span class="mobile-nav-icon">♙</span><span>Clients</span></button>
+      <button class="mobile-nav-item" data-page="invoices" type="button"><span class="mobile-nav-icon">▤</span><span>Factures</span></button>
+      <button class="mobile-nav-item" id="mobileMoreBtn" type="button" aria-expanded="false"><span class="mobile-nav-icon">•••</span><span>Plus</span></button>
+    </nav>
+    <div class="mobile-more-backdrop hidden" id="mobileMoreBackdrop">
+      <div class="mobile-more-panel" role="dialog" aria-label="Autres rubriques">
+        <div class="mobile-more-head"><b>Autres rubriques</b><button type="button" id="mobileMoreClose" aria-label="Fermer">×</button></div>
+        <button class="mobile-more-link" data-page="payments" type="button">＄ <span>Paiements</span></button>
+        <button class="mobile-more-link" data-page="expenses" type="button">↘ <span>Dépenses</span></button>
+        <button class="mobile-more-link" data-page="calendar" type="button">▦ <span>Calendrier</span></button>
+        <button class="mobile-more-link" data-page="binomes" type="button">♧ <span>Binômes</span></button>
+        <button class="mobile-more-link" data-page="reports" type="button">◫ <span>Statistiques</span></button>
+        <button class="mobile-more-link mobile-logout" id="mobileLogoutBtn" type="button">↪ <span>Déconnexion</span></button>
+      </div>
+    </div>
   </div>
   <div id="modalRoot"></div>
   <div id="toast" class="toast" role="status"></div>
