@@ -38,7 +38,21 @@
   function crudPage(type){const conf=configs[type],data=cache[type];let headers=[],rows=[];if(type==='clients'){headers=['Client','E-mail','Téléphone','Organisation','Actions'];rows=data.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.email||'—')}</td><td>${esc(x.phone||'—')}</td><td>${esc(x.organization||'—')}</td><td>${actionButtons(type,x.id)}</td></tr>`)}if(type==='missions'){headers=['Mission','Client','Période','Jours','Tarif / jour','Total','Statut','Actions'];rows=data.map(x=>`<tr><td>${esc(x.title)}</td><td>${esc(cache.clients.find(c=>c.id===x.client_id)?.name||'—')}</td><td>${esc(x.start_date)} au ${esc(x.end_date)}</td><td>${x.billable_days||'—'}</td><td>${money(x.daily_rate)}</td><td><b>${money(x.total_amount)}</b></td><td><span class="pill ${esc(x.status)}">${esc(x.status||'planned')}</span></td><td>${actionButtons(type,x.id)}</td></tr>`)}if(type==='invoices'){headers=['N° facture','Client','Émission','Échéance','Montant','Statut','Actions'];rows=data.map(x=>`<tr><td>${esc(x.invoice_number)}</td><td>${esc(cache.clients.find(c=>c.id===x.client_id)?.name||'—')}</td><td>${esc(x.issue_date)}</td><td>${esc(x.due_date||'—')}</td><td>${money(x.amount)}</td><td><span class="pill ${esc(x.status)}">${esc(x.status)}</span></td><td>${actionButtons(type,x.id)}</td></tr>`)}if(type==='payments'){headers=['Date','Client','Facture','Mode','Référence','Montant','Actions'];rows=data.map(x=>`<tr><td>${esc(x.payment_date)}</td><td>${esc(cache.clients.find(c=>c.id===x.client_id)?.name||'—')}</td><td>${esc(cache.invoices.find(i=>i.id===x.invoice_id)?.invoice_number||'—')}</td><td>${esc(x.method||'—')}</td><td>${esc(x.reference||'—')}</td><td>${money(x.amount)}</td><td>${actionButtons(type,x.id)}</td></tr>`)}if(type==='expenses'){headers=['Date','Libellé','Catégorie','Montant','Notes','Actions'];rows=data.map(x=>`<tr><td>${esc(x.expense_date)}</td><td>${esc(x.label)}</td><td>${esc(x.category||'—')}</td><td>${money(x.amount)}</td><td>${esc(x.notes||'—')}</td><td>${actionButtons(type,x.id)}</td></tr>`)}return `<div class="page-head"><h3>${data.length} enregistrement(s)</h3><button class="primary" data-add="${type}">＋ ${conf.title}</button></div>${table(headers,rows)}`}
   function calendar(){const now=new Date(),year=now.getFullYear(),month=now.getMonth(),first=new Date(year,month,1),offset=(first.getDay()+6)%7,days=new Date(year,month+1,0).getDate(),names=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];let cells=names.map(n=>`<div class="calendar-day" style="min-height:auto;background:#edf3f6"><b>${n}</b></div>`).join('');for(let i=0;i<offset;i++)cells+='<div></div>';for(let d=1;d<=days;d++){const date=`${year}-${String(month+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`,events=cache.missions.filter(m=>m.start_date<=date&&m.end_date>=date);cells+=`<div class="calendar-day ${date===today()?'today':''}"><b>${d}</b>${events.map(m=>`<div class="calendar-event" title="${esc(m.title)}">${esc(m.title)}</div>`).join('')}</div>`}return `<div class="panel"><h3>${now.toLocaleDateString('fr-FR',{month:'long',year:'numeric'})}</h3><div class="calendar-grid">${cells}</div></div>`}
   function reports(){const rev=cache.payments.reduce((s,x)=>s+Number(x.amount||0),0),exp=cache.expenses.reduce((s,x)=>s+Number(x.amount||0),0),max=Math.max(rev,exp,1);return `<div class="stats-grid">${stat('Recettes encaissées',money(rev),'Total des paiements')}${stat('Dépenses',money(exp),'Total des dépenses')}${stat('Résultat net',money(rev-exp),'Recettes moins dépenses')}${stat('Jours facturés',cache.missions.reduce((s,x)=>s+Number(x.billable_days||0),0),'Toutes les missions')}</div><div class="panel"><h3>Comparatif financier</h3>${[['Recettes',rev],['Dépenses',exp]].map(([l,v])=>`<div class="bar-row"><span>${l}</span><div class="bar-track"><div class="bar-fill" style="width:${v/max*100}%"></div></div><b>${money(v)}</b></div>`).join('')}</div><div class="panel"><h3>Activité</h3><p>${cache.missions.length} missions, ${cache.clients.length} clients, ${cache.invoices.length} factures et ${cache.payments.length} paiements enregistrés.</p></div>`}
-  function render(){if(!workspaceId)return;let html=currentPage==='dashboard'?dashboard():['clients','missions','invoices','payments','expenses'].includes(currentPage)?crudPage(currentPage):currentPage==='calendar'?calendar():currentPage==='binomes'?binomesPage():reports();$('#pageContent').innerHTML=html;if(currentPage==='binomes')wireBinomes();$('#pageContent').querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>openModal(b.dataset.add));$('#pageContent').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openModal(b.dataset.edit,b.dataset.id));$('#pageContent').querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>removeRecord(b.dataset.delete,b.dataset.id))}
+  function render(){
+    if(!workspaceId)return;
+    let html;
+    if(currentPage==='dashboard')html=dashboard();
+    else if(['clients','missions','invoices','payments','expenses'].includes(currentPage))html=crudPage(currentPage);
+    else if(currentPage==='calendar')html=calendar();
+    else if(currentPage==='binomes')html=binomesPage();
+    else if(currentPage==='reports')html=reports();
+    else {currentPage='dashboard';html=dashboard();}
+    $('#pageContent').innerHTML=html;
+    if(currentPage==='binomes')wireBinomes();
+    $('#pageContent').querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>openModal(b.dataset.add));
+    $('#pageContent').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openModal(b.dataset.edit,b.dataset.id));
+    $('#pageContent').querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>removeRecord(b.dataset.delete,b.dataset.id));
+  }
 
 
   // Module Binômes — V1
@@ -234,15 +248,28 @@
   async function init(){if(!cfg.SUPABASE_URL||!cfg.SUPABASE_ANON_KEY||cfg.SUPABASE_URL.includes('VOTRE-NOUVEAU-PROJET')||cfg.SUPABASE_ANON_KEY.includes('VOTRE_CLE')||!window.supabase){$('#authMessage').textContent='Configuration non terminée : ajoutez l’URL et la clé publishable de votre nouveau projet Supabase dans config.js.';return}sb=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY);$('#loginForm').addEventListener('submit',login);$('#logoutBtn').onclick=async()=>{await sb.auth.signOut();user=null;workspaceId=null;showAuth()};$('#globalSearch').addEventListener('input',e=>showSearchResults(e.target.value));
     $('#clearSearch').addEventListener('click',()=>{$('#globalSearch').value='';showSearchResults('');$('#globalSearch').focus()});
     document.addEventListener('click',e=>{if(!e.target.closest('#globalSearchWrap'))$('#searchResults')?.classList.add('hidden')});
-    const navigate=e=>{const b=e.target.closest('[data-page]');if(!b)return;currentPage=b.dataset.page;nav()};
-    $('#mainNav').addEventListener('click',navigate);
-    $('#mobileBottomNav').addEventListener('click',e=>{
-      if(e.target.closest('#mobileMoreBtn')){$('#mobileMoreBackdrop').classList.toggle('hidden');$('#mobileMoreBtn').setAttribute('aria-expanded',String(!$('#mobileMoreBackdrop').classList.contains('hidden')));return}
-      navigate(e);
+    // Navigation unique et centralisée : fonctionne depuis la barre latérale,
+    // la barre inférieure Android et le panneau « Plus ».
+    document.addEventListener('click',e=>{
+      const button=e.target.closest('[data-page]');
+      if(!button)return;
+      e.preventDefault();
+      if(button.id==='mobileMoreBtn'){
+        const panel=$('#mobileMoreBackdrop');
+        panel.classList.toggle('hidden');
+        button.setAttribute('aria-expanded',String(!panel.classList.contains('hidden')));
+        return;
+      }
+      const page=button.dataset.page;
+      if(!page||!labels[page])return;
+      currentPage=page;
+      nav();
     });
     $('#mobileMoreBackdrop').addEventListener('click',e=>{
-      if(e.target.id==='mobileMoreBackdrop'||e.target.closest('#mobileMoreClose')){$('#mobileMoreBackdrop').classList.add('hidden');$('#mobileMoreBtn').setAttribute('aria-expanded','false');return}
-      if(e.target.closest('[data-page]'))navigate(e);
+      if(e.target.id==='mobileMoreBackdrop'||e.target.closest('#mobileMoreClose')){
+        $('#mobileMoreBackdrop').classList.add('hidden');
+        $('#mobileMoreBtn').setAttribute('aria-expanded','false');
+      }
     });
     $('#mobileLogoutBtn').addEventListener('click',()=>$('#logoutBtn').click());
     const {data}=await sb.auth.getSession();if(data.session){user=data.session.user;try{await loadWorkspace();showApp();await refreshAll();subscribe()}catch(e){console.error(e);$('#authMessage').textContent='Impossible de charger votre espace : '+e.message;await sb.auth.signOut()}}if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(console.warn)}
