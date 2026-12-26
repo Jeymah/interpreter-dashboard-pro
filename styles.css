@@ -139,3 +139,15 @@ body{width:100%;max-width:100%;overflow-x:hidden}
   .table-wrap tbody td{grid-template-columns:minmax(76px,32%) minmax(0,1fr);font-size:11px}
   .mobile-nav-item{font-size:9px}
 }
+
+/* Navigation mobile : zones tactiles explicites pour Android/PWA */
+@media(max-width:640px){
+  .mobile-bottom-nav,.mobile-bottom-nav button,.mobile-more-backdrop,.mobile-more-panel,.mobile-more-panel button{
+    -webkit-tap-highlight-color:transparent;
+    touch-action:manipulation;
+  }
+  .mobile-bottom-nav{pointer-events:auto}
+  .mobile-nav-item,.mobile-more-link{position:relative;z-index:1;cursor:pointer}
+  .mobile-more-backdrop{pointer-events:auto}
+  .mobile-more-panel{pointer-events:auto}
+}

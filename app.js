@@ -18,6 +18,7 @@
   function subscribe(){Object.values(tables).forEach(table=>sb.channel('rt-'+table).on('postgres_changes',{event:'*',schema:'public',table,filter:'workspace_id=eq.'+workspaceId},()=>refreshAll().catch(console.error)).subscribe())}
   async function login(e){e.preventDefault();$('#authMessage').textContent='Connexion…';const email=$('#email').value.trim(),password=$('#password').value;const {data,error}=await sb.auth.signInWithPassword({email,password});if(error){$('#authMessage').textContent=error.message;return}user=data.user;try{await loadWorkspace();showApp();await refreshAll();subscribe()}catch(err){$('#authMessage').textContent='Erreur de configuration de l’espace : '+err.message;await sb.auth.signOut()}}
   function nav(){
+    if(!Object.prototype.hasOwnProperty.call(labels,currentPage))currentPage='dashboard';
     document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.page===currentPage));
     document.querySelectorAll('.mobile-nav-item[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===currentPage));
     const more=['payments','expenses','calendar','binomes','reports'].includes(currentPage);
@@ -248,30 +249,28 @@
   async function init(){if(!cfg.SUPABASE_URL||!cfg.SUPABASE_ANON_KEY||cfg.SUPABASE_URL.includes('VOTRE-NOUVEAU-PROJET')||cfg.SUPABASE_ANON_KEY.includes('VOTRE_CLE')||!window.supabase){$('#authMessage').textContent='Configuration non terminée : ajoutez l’URL et la clé publishable de votre nouveau projet Supabase dans config.js.';return}sb=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY);$('#loginForm').addEventListener('submit',login);$('#logoutBtn').onclick=async()=>{await sb.auth.signOut();user=null;workspaceId=null;showAuth()};$('#globalSearch').addEventListener('input',e=>showSearchResults(e.target.value));
     $('#clearSearch').addEventListener('click',()=>{$('#globalSearch').value='';showSearchResults('');$('#globalSearch').focus()});
     document.addEventListener('click',e=>{if(!e.target.closest('#globalSearchWrap'))$('#searchResults')?.classList.add('hidden')});
-    // Navigation centralisée en capture : fonctionne pour les menus desktop,
-    // la barre inférieure Android et les rubriques du panneau « Plus ».
-    // La capture intervient avant les handlers des conteneurs et évite qu'un
-    // parent ou une couche mobile intercepte le clic.
-    const goToPage = page => {
-      if (!page || !Object.prototype.hasOwnProperty.call(labels, page)) return;
-      currentPage = page;
-      nav();
-      const content = $('#pageContent');
-      if (content) content.scrollTop = 0;
-      window.scrollTo({top: 0, behavior: 'auto'});
-    };
-    document.addEventListener('click', e => {
-      const button = e.target.closest('#mainNav [data-page], #mobileBottomNav [data-page], .mobile-more-link[data-page]');
-      if (!button) return;
+    // Navigation Android/PWA : écouteurs attachés directement aux zones
+    // de navigation (plus fiables que la délégation globale dans certaines WebView).
+    const handleNavigationClick=e=>{
+      const button=e.target instanceof Element ? e.target.closest('button[data-page],button#mobileMoreBtn') : null;
+      if(!button)return;
       e.preventDefault();
       e.stopPropagation();
-      goToPage(button.dataset.page);
-    }, true);
-    $('#mobileMoreBtn').addEventListener('click', e => {
-      e.preventDefault();
-      const panel = $('#mobileMoreBackdrop');
-      panel.classList.toggle('hidden');
-      $('#mobileMoreBtn').setAttribute('aria-expanded', String(!panel.classList.contains('hidden')));
+      if(button.id==='mobileMoreBtn'){
+        const panel=$('#mobileMoreBackdrop');
+        if(!panel)return;
+        panel.classList.toggle('hidden');
+        button.setAttribute('aria-expanded',String(!panel.classList.contains('hidden')));
+        return;
+      }
+      const page=button.dataset.page;
+      if(!page||!Object.prototype.hasOwnProperty.call(labels,page))return;
+      currentPage=page;
+      nav();
+    };
+    ['mainNav','mobileBottomNav','mobileMoreBackdrop'].forEach(id=>{
+      const zone=document.getElementById(id);
+      if(zone)zone.addEventListener('click',handleNavigationClick);
     });
     $('#mobileMoreBackdrop').addEventListener('click',e=>{
       if(e.target.id==='mobileMoreBackdrop'||e.target.closest('#mobileMoreClose')){
@@ -280,6 +279,6 @@
       }
     });
     $('#mobileLogoutBtn').addEventListener('click',()=>$('#logoutBtn').click());
-    const {data}=await sb.auth.getSession();if(data.session){user=data.session.user;try{await loadWorkspace();showApp();await refreshAll();subscribe()}catch(e){console.error(e);$('#authMessage').textContent='Impossible de charger votre espace : '+e.message;await sb.auth.signOut()}}if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update()).catch(console.warn)}
+    const {data}=await sb.auth.getSession();if(data.session){user=data.session.user;try{await loadWorkspace();showApp();await refreshAll();subscribe()}catch(e){console.error(e);$('#authMessage').textContent='Impossible de charger votre espace : '+e.message;await sb.auth.signOut()}}if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(console.warn)}
   window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;$('#installBtn').classList.remove('hidden')});$('#installBtn').onclick=async()=>{if(!deferredPrompt)return;deferredPrompt.prompt();await deferredPrompt.userChoice;deferredPrompt=null;$('#installBtn').classList.add('hidden')};init();
 })();
