@@ -3,10 +3,25 @@
   const cfg=window.APP_CONFIG||{};let sb=null,user=null,workspaceId=null,currentPage='dashboard',cache={clients:[],missions:[],invoices:[],payments:[],expenses:[],partners:[],mission_partners:[],partner_payments:[]},deferredPrompt=null;
   const tables={clients:'clients',missions:'missions',invoices:'invoices',payments:'payments',expenses:'expenses',partners:'interpreter_partners',mission_partners:'mission_partners',partner_payments:'partner_payments'};
   const labels={dashboard:'Tableau de bord',missions:'Missions',clients:'Clients',invoices:'Factures',payments:'Paiements',expenses:'Dépenses',calendar:'Calendrier des missions',reports:'Statistiques',binomes:'Gestion des binômes'};
+  // Internationalisation de l'interface : choix mémorisé localement, sans toucher aux données métier.
+  let language=localStorage.getItem('idp-language')==='en'?'en':'fr';
+  const translations={
+    'Tableau de bord':'Dashboard','Accueil':'Home','Espace de gestion':'MANAGEMENT SPACE','Missions':'Assignments','Clients':'Clients','Factures':'Invoices','Paiements':'Payments','Dépenses':'Expenses','Calendrier':'Calendar','Calendrier des missions':'Assignment calendar','Binômes':'Interpreting partners','Gestion des binômes':'Partner management','Statistiques':'Reports','Plus':'More','Autres rubriques':'Other sections','Déconnexion':'Log out','Connexion en cours…':'Connecting…','Synchronisation…':'Synchronizing…','Synchronisé':'Synchronized','Rechercher un client, événement, date, facture…':'Search a client, event, date, invoice…','Recherche globale':'Global search','Effacer la recherche':'Clear search','Installer l’application':'Install app','Français ↔ Anglais':'French ↔ English',
+    'Missions enregistrées':'Recorded assignments','Toutes périodes':'All periods','Votre portefeuille':'Your portfolio','Recettes encaissées':'Payments received','Paiements enregistrés':'Recorded payments','Solde recettes - dépenses':'Income - expenses balance','Factures en attente':'Unpaid invoices','Prochaines missions':'Upcoming assignments','Aucune mission à venir':'No upcoming assignments','Aucun enregistrement pour le moment.':'No records yet.','Ajouter':'Add','Nouvelle mission':'New assignment','Nouveau client':'New client','Nouvelle facture':'New invoice','Nouveau paiement':'New payment','Nouvelle dépense':'New expense','Modifier':'Edit','Supprimer':'Delete','Enregistrer':'Save','Annuler':'Cancel','Actions':'Actions','Nom':'Name','Prénom':'First name','Téléphone':'Phone','E-mail':'Email','Adresse':'Address','Société':'Company','Date':'Date','Montant':'Amount','Statut':'Status','Mode':'Method','Référence':'Reference','Description':'Description','Notes':'Notes','Langues':'Languages','Spécialités':'Specialties','Affectations aux missions':'Assignment allocation','Historique des règlements':'Payment history','Affecter un binôme':'Assign a partner','Binômes enregistrés':'Registered partners','Affectations':'Assignments','Jours calendaires':'Calendar days','Solde net à régler':'Net balance due','Répertoire des collaborateurs':'Partner directory','Toutes périodes':'All periods','Aucun résultat':'No results','Rechercher':'Search','Fermer':'Close','Payer':'Pay','Enregistrer la mission':'Save assignment','Enregistrer le client':'Save client','Enregistrer la facture':'Save invoice','Enregistrer le paiement':'Save payment','Enregistrer la dépense':'Save expense','Date de début':'Start date','Date de fin':'End date','Lieu':'Location','Client':'Client','Mission':'Assignment','Facture':'Invoice','Type':'Type','Honoraires':'Fees','Commission':'Commission','Rétrocession':'Rebate','Aucune':'None','Pourcentage des honoraires':'Percentage of fees','Montant fixe':'Fixed amount','Vérifiez les dates de début et de fin.':'Please check the start and end dates.','Affectation enregistrée.':'Assignment saved.','Fiche binôme enregistrée.':'Partner profile saved.','Enregistrement impossible : ':'Unable to save: ','Affectation impossible : ':'Unable to assign: ','Supprimer':'Delete','Aucun paiement':'No payment','Payé':'Paid','En attente':'Pending','Annulé':'Cancelled','Terminé':'Completed','Brouillon':'Draft','En cours':'In progress','Événement':'Event','Interprète':'Interpreter','Interprétation':'Interpreting','Traduction':'Translation','Anglais':'English','Français':'French','Du':'From','Au':'To','Calendrier':'Calendar','Janvier':'January','Février':'February','Mars':'March','Avril':'April','Mai':'May','Juin':'June','Juillet':'July','Août':'August','Septembre':'September','Octobre':'October','Novembre':'November','Décembre':'December','Lundi':'Monday','Mardi':'Tuesday','Mercredi':'Wednesday','Jeudi':'Thursday','Vendredi':'Friday','Samedi':'Saturday','Dimanche':'Sunday'
+  };
+  const originalTextNodes=new WeakMap();
+  function applyLanguage(root=document){
+    const en=language==='en'; document.documentElement.lang=language;
+    document.querySelectorAll('.language-btn').forEach(b=>{const active=b.dataset.lang===language;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
+    const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
+    for(const node of nodes){const parent=node.parentElement;if(!parent||['SCRIPT','STYLE','INPUT','TEXTAREA'].includes(parent.tagName)||parent.closest('.language-switch'))continue;if(!originalTextNodes.has(node))originalTextNodes.set(node,node.nodeValue);const raw=originalTextNodes.get(node);if(!en){node.nodeValue=raw;continue}const trim=raw.trim();if(!trim)continue;const translated=translations[trim];if(translated&&translated!==trim)node.nodeValue=raw.replace(trim,translated)}
+    root.querySelectorAll?.('input[placeholder],input[aria-label],button[aria-label]').forEach(el=>{const attr=el.hasAttribute('placeholder')?'placeholder':'aria-label';const v=el.getAttribute(attr);if(translations[v])el.setAttribute(attr,translations[v])});
+  }
+  function setLanguage(next){language=next==='en'?'en':'fr';localStorage.setItem('idp-language',language);applyLanguage();if(workspaceId)render();}
   function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2800)}
   function setSync(s){$('#syncState').textContent=s}
   function showAuth(){ $('#authScreen').classList.remove('hidden');$('#appScreen').classList.add('hidden') }
-  function showApp(){ $('#authScreen').classList.add('hidden');$('#appScreen').classList.remove('hidden') }
+  function showApp(){ $('#authScreen').classList.add('hidden');$('#appScreen').classList.remove('hidden');applyLanguage() }
   async function loadWorkspace(){
     const {data,error}=await sb.from('workspace_members').select('workspace_id,role').eq('user_id',user.id).limit(1).maybeSingle();
     if(error)throw error;if(data){workspaceId=data.workspace_id;return}
@@ -23,7 +38,7 @@
     document.querySelectorAll('.mobile-nav-item[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===currentPage));
     const more=['payments','expenses','calendar','binomes','reports'].includes(currentPage);
     $('#mobileMoreBtn')?.classList.toggle('active',more);
-    $('#pageTitle').textContent=labels[currentPage];render();
+    $('#pageTitle').textContent=labels[currentPage];render();applyLanguage();
     $('#mobileMoreBackdrop')?.classList.add('hidden');$('#mobileMoreBtn')?.setAttribute('aria-expanded','false');
   }
   function stat(label,value,note){return `<div class="stat-card"><div class="label">${label}</div><strong>${value}</strong><small>${note||''}</small></div>`}
@@ -49,6 +64,7 @@
     else if(currentPage==='reports')html=reports();
     else {currentPage='dashboard';html=dashboard();}
     $('#pageContent').innerHTML=html;
+    applyLanguage($('#pageContent'));
     if(currentPage==='binomes')wireBinomes();
     $('#pageContent').querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>openModal(b.dataset.add));
     $('#pageContent').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openModal(b.dataset.edit,b.dataset.id));
@@ -246,7 +262,7 @@
     $('#editSearchRecord').onclick=()=>openModal(type,id);
   }
 
-  async function init(){if(!cfg.SUPABASE_URL||!cfg.SUPABASE_ANON_KEY||cfg.SUPABASE_URL.includes('VOTRE-NOUVEAU-PROJET')||cfg.SUPABASE_ANON_KEY.includes('VOTRE_CLE')||!window.supabase){$('#authMessage').textContent='Configuration non terminée : ajoutez l’URL et la clé publishable de votre nouveau projet Supabase dans config.js.';return}sb=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY);$('#loginForm').addEventListener('submit',login);$('#logoutBtn').onclick=async()=>{await sb.auth.signOut();user=null;workspaceId=null;showAuth()};$('#globalSearch').addEventListener('input',e=>showSearchResults(e.target.value));
+  async function init(){document.querySelectorAll('.language-btn').forEach(b=>b.addEventListener('click',()=>setLanguage(b.dataset.lang)));applyLanguage();if(!cfg.SUPABASE_URL||!cfg.SUPABASE_ANON_KEY||cfg.SUPABASE_URL.includes('VOTRE-NOUVEAU-PROJET')||cfg.SUPABASE_ANON_KEY.includes('VOTRE_CLE')||!window.supabase){$('#authMessage').textContent='Configuration non terminée : ajoutez l’URL et la clé publishable de votre nouveau projet Supabase dans config.js.';return}sb=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY);$('#loginForm').addEventListener('submit',login);$('#logoutBtn').onclick=async()=>{await sb.auth.signOut();user=null;workspaceId=null;showAuth()};$('#globalSearch').addEventListener('input',e=>showSearchResults(e.target.value));
     $('#clearSearch').addEventListener('click',()=>{$('#globalSearch').value='';showSearchResults('');$('#globalSearch').focus()});
     document.addEventListener('click',e=>{if(!e.target.closest('#globalSearchWrap'))$('#searchResults')?.classList.add('hidden')});
     // Navigation Android/PWA : écouteurs attachés directement aux zones
@@ -280,5 +296,6 @@
     });
     $('#mobileLogoutBtn').addEventListener('click',()=>$('#logoutBtn').click());
     const {data}=await sb.auth.getSession();if(data.session){user=data.session.user;try{await loadWorkspace();showApp();await refreshAll();subscribe()}catch(e){console.error(e);$('#authMessage').textContent='Impossible de charger votre espace : '+e.message;await sb.auth.signOut()}}if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(console.warn)}
+  const languageObserver=new MutationObserver(records=>{if(language==='en')records.forEach(r=>r.addedNodes.forEach(n=>{if(n.nodeType===1)applyLanguage(n)}))});languageObserver.observe(document.getElementById('modalRoot'),{childList:true,subtree:true});
   window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;$('#installBtn').classList.remove('hidden')});$('#installBtn').onclick=async()=>{if(!deferredPrompt)return;deferredPrompt.prompt();await deferredPrompt.userChoice;deferredPrompt=null;$('#installBtn').classList.add('hidden')};init();
 })();
